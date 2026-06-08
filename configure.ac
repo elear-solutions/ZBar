@@ -3,7 +3,7 @@ AC_PREREQ([2.61])
 AC_INIT([zbar], [0.10], [spadix@users.sourceforge.net])
 AC_CONFIG_AUX_DIR(config)
 AC_CONFIG_MACRO_DIR(config)
-AM_INIT_AUTOMAKE([1.10 -Wall -Werror foreign subdir-objects std-options dist-bzip2])
+AM_INIT_AUTOMAKE([1.10 foreign subdir-objects])
 AC_CONFIG_HEADERS([include/config.h])
 AC_CONFIG_SRCDIR(zbar/scanner.c)
 LT_PREREQ([2.2])
@@ -47,7 +47,7 @@ AC_DEFINE_UNQUOTED([LIB_VERSION_REVISION],
   [Library revision])
 
 AM_CPPFLAGS="-I$srcdir/include"
-AM_CFLAGS="-Wall -Wno-parentheses -Werror"
+AM_CFLAGS="-Wall -Wno-parentheses -Wno-unused-but-set-variable -Wno-unused-variable"
 AM_CXXFLAGS="$AM_CFLAGS"
 AC_SUBST([AM_CPPFLAGS])
 AC_SUBST([AM_CFLAGS])
@@ -71,7 +71,7 @@ dnl programs
 
 AC_PROG_CC
 AM_PROG_CC_C_O
-AC_PROG_CXX
+AM_PROG_AR
 
 PKG_PROG_PKG_CONFIG
 
@@ -139,7 +139,9 @@ ZBAR_CHK_CODE([pdf417], [PDF417 symbology])
 dnl libraries
 
 AC_SEARCH_LIBS([clock_gettime], [rt])
-AM_ICONV()
+AC_CHECK_HEADERS([iconv.h], [], [AC_MSG_FAILURE([iconv.h required])])
+AC_CHECK_LIB([iconv], [iconv_open], [LTLIBICONV=-liconv], [LTLIBICONV=])
+AC_SUBST([LTLIBICONV])
 
 dnl poll support
 
@@ -201,13 +203,7 @@ AM_CONDITIONAL([HAVE_V4L2], [test "x$have_v4l2" != "xno"])
 dnl X
 AC_ARG_VAR([XSHM_LIBS], [linker flags for X shared memory extension])
 
-AS_IF([test "x$win32" != "xno"],
-  [have_x="no"],
-  [AC_PATH_XTRA
-   AH_BOTTOM([#ifndef X_DISPLAY_MISSING
-# define HAVE_X
-#endif
-])])
+have_x="no" 
 AM_CONDITIONAL([HAVE_X], [test "x$have_x" = "xyes"])
 
 AS_IF([test "x$XSHM_LIBS" = "x"], [XSHM_LIBS="-lXext"])
@@ -535,29 +531,10 @@ AC_CHECK_FUNCS([memset atexit setenv])
 
 dnl output generation
 
-dnl avoid doc rebuilds unless revision info changes
-AC_CONFIG_COMMANDS([doc/version.xml],
-  [AS_IF([test -f doc/version.xml && \
-          ! echo $VERSION | diff doc/version.xml - >/dev/null 2>&1 || \
-          ! echo $VERSION | diff $srcdir/doc/version.xml - >/dev/null 2>&1 ],
-    [echo "writing new doc/version.xml" ; echo $VERSION > doc/version.xml ])],
-  [VERSION="$VERSION"]
-)
-AC_CONFIG_COMMANDS([doc/reldate.xml],
-  [AS_IF([test -f doc/reldate.xml && \
-          ! echo $RELDATE | diff doc/reldate.xml - >/dev/null 2>&1 || \
-          ! echo $RELDATE | diff $srcdir/doc/reldate.xml - >/dev/null 2>&1 ],
-    [echo "writing new doc/reldate.xml" ; echo $RELDATE > doc/reldate.xml ])],
-  [RELDATE="$RELDATE"]
-)
 
 AC_CONFIG_FILES([
 Makefile
-java/Makefile
 zbar.pc
-zbar-gtk.pc
-zbar-qt.pc
-doc/doxygen.conf
 ])
 AC_OUTPUT
 

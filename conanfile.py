@@ -27,7 +27,11 @@ _SCANNER_CONFIGURE_ARGS = [
     "--without-python",
     "--without-qt",
     "--without-java",
+    "--without-xshm",
+    "--without-xv",
     "--enable-codes=qrcode",
+    "--disable-shared",
+    "--enable-static",
 ]
 
 
@@ -38,11 +42,11 @@ class ZbarConan(ConanFile):
     author = "Elear Solutions Tech Private Limited"
     url = "https://github.com/elear-solutions/zbar"
     homepage = "https://github.com/mchehab/zbar"
-    description = "ZBar libzbar scanner core (QR decode, no UI or bindings)"
+    description = "ZBar libzbar scanner core static only (QR decode, no X/video/UI)"
     topics = ("barcode", "qrcode", "scanner")
     settings = "os", "compiler", "build_type", "arch"
-    options = {"shared": [True, False], "fPIC": [True, False]}
-    default_options = {"shared": True, "fPIC": True}
+    options = {"fPIC": [True, False]}
+    default_options = {"fPIC": True}
     generators = "make"
 
     exports_sources = (
@@ -145,6 +149,19 @@ zbar.pc
 ])""",
             strict=False,
         )
+        # Scanner-only: no X11 window/processor (avoids -lX11 when embedding libzbar.a).
+        tools.replace_in_file(
+            path,
+            """AS_IF([test "x$win32" != "xno"],
+  [have_x="no"],
+  [AC_PATH_XTRA
+   AH_BOTTOM([#ifndef X_DISPLAY_MISSING
+# define HAVE_X
+#endif
+])])""",
+            """have_x="no" """,
+            strict=False,
+        )
         content = tools.load(path)
         for block in (
             "dnl avoid doc rebuilds unless revision info changes\nAC_CONFIG_COMMANDS([doc/version.xml]",
@@ -165,20 +182,15 @@ zbar.pc
         self._patch_configure_ac()
 
         autotools = AutoToolsBuildEnvironment(self)
+        if self.options.get_safe("fPIC", True):
+            autotools.fpic = True
         self.run("rm -rf autom4te.cache && autoreconf -fsi")
 
-        args = list(_SCANNER_CONFIGURE_ARGS)
-        if self.options.shared:
-            args += ["--enable-shared", "--disable-static"]
-        else:
-            args += ["--disable-shared", "--enable-static"]
-
-        autotools.configure(args=args, use_default_install_dirs=True)
+        autotools.configure(args=list(_SCANNER_CONFIGURE_ARGS), use_default_install_dirs=True)
         autotools.make()
         autotools.install()
 
     def package(self):
-        # autotools.install(use_default_install_dirs=True) lands under build/package/
         install_prefix = os.path.join(self.build_folder, "package")
         if os.path.isdir(install_prefix):
             include_src = os.path.join("package", "include")
@@ -189,20 +201,22 @@ zbar.pc
 
         self.copy("*.h", dst="include", src=include_src)
         self.copy("libzbar.a", dst="lib", src=lib_src, keep_path=False)
-        self.copy("libzbar.so*", dst="lib", src=lib_src, keep_path=False)
 
         pkg_lib = os.path.join(self.package_folder, "lib")
-        if self.options.shared:
-            if not os.path.isdir(pkg_lib) or not any(
-                name.startswith("libzbar.so") for name in os.listdir(pkg_lib)
-            ):
-                raise ConanException(
-                    "zbar shared package is missing libzbar.so* under %s" % pkg_lib
-                )
-        elif not os.path.isfile(os.path.join(pkg_lib, "libzbar.a")):
+        static_lib = os.path.join(pkg_lib, "libzbar.a")
+        if not os.path.isfile(static_lib):
             raise ConanException(
-                "zbar static package is missing libzbar.a under %s" % pkg_lib
+                "zbar package is missing libzbar.a under %s (static build failed)" % pkg_lib
             )
+
+        if os.path.isdir(pkg_lib) and any(
+            name.startswith("libzbar.so") for name in os.listdir(pkg_lib)
+        ):
+            raise ConanException(
+                "zbar package must be static-only; found libzbar.so* under %s" % pkg_lib
+            )
+
+        self.output.info("Packaged libzbar.a (static only)")
 
     def package_info(self):
         self.cpp_info.libdirs = ["lib"]
