@@ -116,8 +116,8 @@ class ZbarConan(ConanFile):
             libs.extend(["m", "pthread"])
         if self.settings.os == "Macos":
             libs.append("pthread")
-        # glibc has iconv in libc; macOS / some BSDs need -liconv for static libzbar.a
-        if self.settings.os in ("Macos", "FreeBSD", "SunOS"):
+        # glibc / FreeBSD / SunOS have iconv in libc; macOS needs -liconv
+        if self.settings.os == "Macos":
             libs.append("iconv")
         if libs:
             self.cpp_info.system_libs = libs
