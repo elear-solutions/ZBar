@@ -1,4 +1,5 @@
 import os
+import shutil
 
 from conans import ConanFile, AutoToolsBuildEnvironment
 from conans.errors import ConanException
@@ -55,8 +56,8 @@ class ZbarConan(ConanFile):
         "Makefile.am",
         "zbar.pc.in",
         "config/config.rpath",
-        "include",
-        "zbar",
+        "include/*",
+        "zbar/*",
     )
 
     def config_options(self):
@@ -67,13 +68,38 @@ class ZbarConan(ConanFile):
         del self.settings.compiler.libcxx
         del self.settings.compiler.cppstd
 
+    @staticmethod
+    def _clean_autotools_tree(src_dir):
+        for name in ("aclocal.m4", "config.status", "config.log", "configure", "libtool"):
+            path = os.path.join(src_dir, name)
+            if os.path.isfile(path):
+                os.remove(path)
+        for name in ("autom4te.cache",):
+            path = os.path.join(src_dir, name)
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+
     def build(self):
         autotools = AutoToolsBuildEnvironment(self)
         if self.options.get_safe("fPIC", True):
             autotools.fpic = True
-        self.run("rm -rf autom4te.cache && autoreconf -fsi")
 
-        autotools.configure(args=list(_SCANNER_CONFIGURE_ARGS), use_default_install_dirs=True)
+        # conan create copies exports_sources into build_folder; local
+        # `conan build . -bf=build` leaves them in source_folder (recipe dir).
+        if os.path.isfile(os.path.join(self.build_folder, "configure.ac")):
+            src_dir = self.build_folder
+            configure_dir = "."
+        else:
+            src_dir = self.source_folder
+            configure_dir = os.path.relpath(self.source_folder, self.build_folder)
+
+        self._clean_autotools_tree(src_dir)
+        self.run("rm -rf autom4te.cache && autoreconf -fsi", cwd=src_dir)
+        autotools.configure(
+            configure_dir=configure_dir,
+            args=list(_SCANNER_CONFIGURE_ARGS),
+            use_default_install_dirs=True,
+        )
         autotools.make()
         autotools.install()
 
