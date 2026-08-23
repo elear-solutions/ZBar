@@ -208,10 +208,10 @@ AM_CONDITIONAL([HAVE_X], [test "x$have_x" = "xyes"])
 
 AS_IF([test "x$XSHM_LIBS" = "x"], [XSHM_LIBS="-lXext"])
 AC_ARG_WITH([xshm],
-  [AS_HELP_STRING([--without-xshm],
-    [disable support for X shared memory extension])],
+  [AS_HELP_STRING([--with-xshm],
+    [enable support for X shared memory extension])],
   [],
-  [with_xshm="check"])
+  [with_xshm="no"])
 
 AS_IF([test "x$with_xshm" != "xno"],
   [AC_CHECK_HEADERS([X11/extensions/XShm.h],
@@ -238,10 +238,10 @@ AM_CONDITIONAL([HAVE_XSHM], [test "x$with_xshm" = "xyes"])
 AC_ARG_VAR([XV_LIBS], [linker flags for XVideo extension])
 AS_IF([test "x$XV_LIBS" = "x"], [XV_LIBS="-lXv"])
 AC_ARG_WITH([xv],
-  [AS_HELP_STRING([--without-xv],
-    [disable support for XVideo extension])],
+  [AS_HELP_STRING([--with-xv],
+    [enable support for XVideo extension])],
   [],
-  [with_xv="check"])
+  [with_xv="no"])
 
 AS_IF([test "x$with_xv" != "xno"],
   [AC_CHECK_HEADERS([X11/extensions/Xvlib.h],
@@ -288,10 +288,10 @@ dnl ImageMagick or GraphicsMagick
 dnl disable both if IM is explicitly disabled to preserve old behavior
 
 AC_ARG_WITH([imagemagick],
-  [AS_HELP_STRING([--without-imagemagick],
-    [disable support for scanning images with ImageMagick])],
+  [AS_HELP_STRING([--with-imagemagick],
+    [enable support for scanning images with ImageMagick])],
   [],
-  [with_imagemagick="check"])
+  [with_imagemagick="no"])
 
 AC_ARG_WITH([graphicsmagick],
   [AS_HELP_STRING([--with-graphicsmagick],

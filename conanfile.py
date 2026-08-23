@@ -111,5 +111,13 @@ class ZbarConan(ConanFile):
     def package_info(self):
         self.cpp_info.libdirs = ["lib"]
         self.cpp_info.libs = ["zbar"]
+        libs = []
         if self.settings.os in ("Linux", "FreeBSD", "SunOS"):
-            self.cpp_info.system_libs = ["m", "pthread"]
+            libs.extend(["m", "pthread"])
+        if self.settings.os == "Macos":
+            libs.append("pthread")
+        # glibc has iconv in libc; macOS / some BSDs need -liconv for static libzbar.a
+        if self.settings.os in ("Macos", "FreeBSD", "SunOS"):
+            libs.append("iconv")
+        if libs:
+            self.cpp_info.system_libs = libs
