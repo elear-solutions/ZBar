@@ -1,24 +1,23 @@
 import os
-import shutil
 
-from conans import ConanFile, AutoToolsBuildEnvironment, tools
+from conans import ConanFile, AutoToolsBuildEnvironment
 from conans.errors import ConanException
 
+# Public automake include_HEADERS minus GTK/Qt bindings (HAVE_GTK/HAVE_QT are off).
+_PUBLIC_HEADERS = (
+    "zbar.h",
+    "zbar/Scanner.h",
+    "zbar/Decoder.h",
+    "zbar/Exception.h",
+    "zbar/Symbol.h",
+    "zbar/Image.h",
+    "zbar/ImageScanner.h",
+    "zbar/Video.h",
+    "zbar/Window.h",
+    "zbar/Processor.h",
+)
+
 # libzbar image scanner only — no zbarcam/zbarimg, UI, bindings, or ImageMagick.
-_SCANNER_MAKEFILE_AM = """\
-# Scanner-only Automake root (Conan). libzbar + headers only.
-
-ACLOCAL_AMFLAGS = -I config
-SUBDIRS = .
-lib_LTLIBRARIES =
-
-pkgconfigdir = $(libdir)/pkgconfig
-pkgconfig_DATA = zbar.pc
-
-include $(srcdir)/include/Makefile.am.inc
-include $(srcdir)/zbar/Makefile.am.inc
-"""
-
 _SCANNER_CONFIGURE_ARGS = [
     "--disable-video",
     "--without-jpeg",
@@ -49,56 +48,16 @@ class ZbarConan(ConanFile):
     default_options = {"fPIC": True}
     generators = "make"
 
+    # config/ is not exported wholesale — it holds Linux-only symlinks.
+    # autoreconf generates the rest; only config.rpath is shipped.
     exports_sources = (
         "configure.ac",
-        "Makefile.am.scanner",
+        "Makefile.am",
         "zbar.pc.in",
+        "config/config.rpath",
         "include",
         "zbar",
     )
-
-    def export_sources(self):
-        self.copy("configure.ac")
-        self.copy("Makefile.am.scanner")
-        self.copy("zbar.pc.in")
-        self.copy("*", src="include", dst="include")
-        self.copy("*", src="zbar", dst="zbar")
-        # config/ holds Linux-only symlinks; autoreconf generates what we need at build time.
-        self.copy("config.rpath", src="config", dst="config", keep_path=False)
-
-    def _write_scanner_makefile(self, dest_dir):
-        path = os.path.join(dest_dir, "Makefile.am.scanner")
-        with open(path, "w") as f:
-            f.write(_SCANNER_MAKEFILE_AM)
-
-    def _sync_sources_to_build_folder(self):
-        """conan install -if=build + conan build may not copy sources; use recipe tree."""
-        if os.path.isfile(os.path.join(self.build_folder, "configure.ac")):
-            return
-
-        self.output.warn(
-            "Sources missing in build folder; copying from %s (re-run "
-            "'conan install . jenkins/local -if=build' after recipe changes)"
-            % self.recipe_folder
-        )
-        for name in ("configure.ac", "zbar.pc.in"):
-            shutil.copy2(os.path.join(self.recipe_folder, name), self.build_folder)
-        scanner_src = os.path.join(self.recipe_folder, "Makefile.am.scanner")
-        if os.path.isfile(scanner_src):
-            shutil.copy2(scanner_src, self.build_folder)
-        else:
-            self._write_scanner_makefile(self.build_folder)
-        for subdir in ("include", "zbar"):
-            src = os.path.join(self.recipe_folder, subdir)
-            dst = os.path.join(self.build_folder, subdir)
-            if os.path.isdir(dst):
-                shutil.rmtree(dst)
-            shutil.copytree(src, dst)
-        config_rpath = os.path.join(self.recipe_folder, "config", "config.rpath")
-        if os.path.isfile(config_rpath):
-            config_dst = os.path.join(self.build_folder, "config")
-            os.makedirs(config_dst, exist_ok=True)
-            shutil.copy2(config_rpath, os.path.join(config_dst, "config.rpath"))
 
     def config_options(self):
         if self.settings.os == "Windows":
@@ -108,84 +67,7 @@ class ZbarConan(ConanFile):
         del self.settings.compiler.libcxx
         del self.settings.compiler.cppstd
 
-    def _patch_configure_ac(self):
-        path = "configure.ac"
-        tools.replace_in_file(
-            path,
-            "AM_INIT_AUTOMAKE([1.10 -Wall -Werror foreign subdir-objects std-options dist-bzip2])",
-            "AM_INIT_AUTOMAKE([1.10 foreign subdir-objects])",
-            strict=False,
-        )
-        tools.replace_in_file(
-            path,
-            'AM_CFLAGS="-Wall -Wno-parentheses -Werror"',
-            'AM_CFLAGS="-Wall -Wno-parentheses -Wno-unused-but-set-variable -Wno-unused-variable"',
-            strict=False,
-        )
-        tools.replace_in_file(path, "AC_PROG_CXX\n", "", strict=False)
-        tools.replace_in_file(
-            path,
-            "AM_PROG_CC_C_O\n",
-            "AM_PROG_CC_C_O\nAM_PROG_AR\n",
-            strict=False,
-        )
-        # Avoid gettext/autopoint (AM_ICONV); glibc has iconv in libc, libiconv optional.
-        tools.replace_in_file(
-            path,
-            "AM_ICONV()",
-            """AC_CHECK_HEADERS([iconv.h], [], [AC_MSG_FAILURE([iconv.h required])])
-AC_CHECK_LIB([iconv], [iconv_open], [LTLIBICONV=-liconv], [LTLIBICONV=])
-AC_SUBST([LTLIBICONV])""",
-            strict=False,
-        )
-        tools.replace_in_file(
-            path,
-            """AC_CONFIG_FILES([
-Makefile
-java/Makefile
-zbar.pc
-zbar-gtk.pc
-zbar-qt.pc
-doc/doxygen.conf
-])""",
-            """AC_CONFIG_FILES([
-Makefile
-zbar.pc
-])""",
-            strict=False,
-        )
-        # Scanner-only: no X11 window/processor (avoids -lX11 when embedding libzbar.a).
-        tools.replace_in_file(
-            path,
-            """AS_IF([test "x$win32" != "xno"],
-  [have_x="no"],
-  [AC_PATH_XTRA
-   AH_BOTTOM([#ifndef X_DISPLAY_MISSING
-# define HAVE_X
-#endif
-])])""",
-            """have_x="no" """,
-            strict=False,
-        )
-        content = tools.load(path)
-        for block in (
-            "dnl avoid doc rebuilds unless revision info changes\nAC_CONFIG_COMMANDS([doc/version.xml]",
-            "AC_CONFIG_COMMANDS([doc/reldate.xml]",
-        ):
-            start = content.find(block)
-            if start == -1:
-                continue
-            end = content.find(")\n", start) + 2
-            content = content[:start] + content[end:]
-        tools.save(path, content)
-
     def build(self):
-        self._sync_sources_to_build_folder()
-        if not os.path.isfile(os.path.join(self.build_folder, "Makefile.am.scanner")):
-            self._write_scanner_makefile(self.build_folder)
-        self.run("cp -f Makefile.am.scanner Makefile.am")
-        self._patch_configure_ac()
-
         autotools = AutoToolsBuildEnvironment(self)
         if self.options.get_safe("fPIC", True):
             autotools.fpic = True
@@ -204,7 +86,10 @@ zbar.pc
             include_src = "include"
             lib_src = "lib"
 
-        self.copy("*.h", dst="include", src=include_src)
+        for header in _PUBLIC_HEADERS:
+            self.copy(os.path.basename(header),
+                      dst=os.path.join("include", os.path.dirname(header)),
+                      src=os.path.join(include_src, os.path.dirname(header) or "."))
         self.copy("libzbar.a", dst="lib", src=lib_src, keep_path=False)
 
         pkg_lib = os.path.join(self.package_folder, "lib")

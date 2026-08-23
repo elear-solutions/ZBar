@@ -174,10 +174,10 @@ or configure --disable-pthread to skip threaded support.])])
 
 dnl video
 AC_ARG_ENABLE([video],
-  [AS_HELP_STRING([--disable-video],
-    [exclude video scanner features])],
+  [AS_HELP_STRING([--enable-video],
+    [include video scanner features])],
   [],
-  [enable_video="yes"])
+  [enable_video="no"])
 
 have_v4l1="no"
 have_v4l2="no"
@@ -395,10 +395,10 @@ AM_CONDITIONAL([HAVE_NPAPI], [test "x$with_npapi" = "xyes"])
 
 dnl GTK
 AC_ARG_WITH([gtk],
-  [AS_HELP_STRING([--without-gtk],
-    [disable support for GTK+ widget])],
+  [AS_HELP_STRING([--with-gtk],
+    [enable support for GTK+ widget])],
   [],
-  [with_gtk="yes"])
+  [with_gtk="no"])
 
 AC_ARG_VAR([GLIB_GENMARSHAL], [full path to glib-genmarshal])
 
@@ -414,10 +414,10 @@ AM_CONDITIONAL([HAVE_GTK], [test "x$with_gtk" = "xyes"])
 
 dnl PyGTK
 AC_ARG_WITH([python],
-  [AS_HELP_STRING([--without-python],
-    [disable support for Python bindings])],
+  [AS_HELP_STRING([--with-python],
+    [enable support for Python bindings])],
   [],
-  [with_python="yes"])
+  [with_python="no"])
 
 AC_ARG_VAR([PYTHON_CONFIG], [full path to python-config program])
 AC_ARG_VAR([PYTHON_CFLAGS], [compiler flags for building python extensions])
@@ -462,10 +462,10 @@ AM_CONDITIONAL([HAVE_PYTHON], [test "x$with_python" = "xyes"])
 
 dnl Qt
 AC_ARG_WITH([qt],
-  [AS_HELP_STRING([--without-qt],
-    [disable support for Qt4 widget])],
+  [AS_HELP_STRING([--with-qt],
+    [enable support for Qt4 widget])],
   [],
-  [with_qt="yes"])
+  [with_qt="no"])
 
 AC_ARG_VAR([MOC], [full path to Qt moc program])
 
