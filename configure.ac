@@ -3,7 +3,7 @@ AC_PREREQ([2.61])
 AC_INIT([zbar], [0.10], [spadix@users.sourceforge.net])
 AC_CONFIG_AUX_DIR(config)
 AC_CONFIG_MACRO_DIR(config)
-AM_INIT_AUTOMAKE([1.10 -Wall -Werror foreign subdir-objects std-options dist-bzip2])
+AM_INIT_AUTOMAKE([1.10 foreign subdir-objects])
 AC_CONFIG_HEADERS([include/config.h])
 AC_CONFIG_SRCDIR(zbar/scanner.c)
 LT_PREREQ([2.2])
@@ -47,7 +47,7 @@ AC_DEFINE_UNQUOTED([LIB_VERSION_REVISION],
   [Library revision])
 
 AM_CPPFLAGS="-I$srcdir/include"
-AM_CFLAGS="-Wall -Wno-parentheses -Werror"
+AM_CFLAGS="-Wall -Wno-parentheses -Wno-unused-but-set-variable -Wno-unused-variable"
 AM_CXXFLAGS="$AM_CFLAGS"
 AC_SUBST([AM_CPPFLAGS])
 AC_SUBST([AM_CFLAGS])
@@ -71,7 +71,7 @@ dnl programs
 
 AC_PROG_CC
 AM_PROG_CC_C_O
-AC_PROG_CXX
+AM_PROG_AR
 
 PKG_PROG_PKG_CONFIG
 
@@ -139,7 +139,9 @@ ZBAR_CHK_CODE([pdf417], [PDF417 symbology])
 dnl libraries
 
 AC_SEARCH_LIBS([clock_gettime], [rt])
-AM_ICONV()
+AC_CHECK_HEADERS([iconv.h], [], [AC_MSG_FAILURE([iconv.h required])])
+AC_CHECK_LIB([iconv], [iconv_open], [LTLIBICONV=-liconv], [LTLIBICONV=])
+AC_SUBST([LTLIBICONV])
 
 dnl poll support
 
@@ -172,10 +174,10 @@ or configure --disable-pthread to skip threaded support.])])
 
 dnl video
 AC_ARG_ENABLE([video],
-  [AS_HELP_STRING([--disable-video],
-    [exclude video scanner features])],
+  [AS_HELP_STRING([--enable-video],
+    [include video scanner features])],
   [],
-  [enable_video="yes"])
+  [enable_video="no"])
 
 have_v4l1="no"
 have_v4l2="no"
@@ -201,21 +203,15 @@ AM_CONDITIONAL([HAVE_V4L2], [test "x$have_v4l2" != "xno"])
 dnl X
 AC_ARG_VAR([XSHM_LIBS], [linker flags for X shared memory extension])
 
-AS_IF([test "x$win32" != "xno"],
-  [have_x="no"],
-  [AC_PATH_XTRA
-   AH_BOTTOM([#ifndef X_DISPLAY_MISSING
-# define HAVE_X
-#endif
-])])
+have_x="no" 
 AM_CONDITIONAL([HAVE_X], [test "x$have_x" = "xyes"])
 
 AS_IF([test "x$XSHM_LIBS" = "x"], [XSHM_LIBS="-lXext"])
 AC_ARG_WITH([xshm],
-  [AS_HELP_STRING([--without-xshm],
-    [disable support for X shared memory extension])],
+  [AS_HELP_STRING([--with-xshm],
+    [enable support for X shared memory extension])],
   [],
-  [with_xshm="check"])
+  [with_xshm="no"])
 
 AS_IF([test "x$with_xshm" != "xno"],
   [AC_CHECK_HEADERS([X11/extensions/XShm.h],
@@ -242,10 +238,10 @@ AM_CONDITIONAL([HAVE_XSHM], [test "x$with_xshm" = "xyes"])
 AC_ARG_VAR([XV_LIBS], [linker flags for XVideo extension])
 AS_IF([test "x$XV_LIBS" = "x"], [XV_LIBS="-lXv"])
 AC_ARG_WITH([xv],
-  [AS_HELP_STRING([--without-xv],
-    [disable support for XVideo extension])],
+  [AS_HELP_STRING([--with-xv],
+    [enable support for XVideo extension])],
   [],
-  [with_xv="check"])
+  [with_xv="no"])
 
 AS_IF([test "x$with_xv" != "xno"],
   [AC_CHECK_HEADERS([X11/extensions/Xvlib.h],
@@ -292,10 +288,10 @@ dnl ImageMagick or GraphicsMagick
 dnl disable both if IM is explicitly disabled to preserve old behavior
 
 AC_ARG_WITH([imagemagick],
-  [AS_HELP_STRING([--without-imagemagick],
-    [disable support for scanning images with ImageMagick])],
+  [AS_HELP_STRING([--with-imagemagick],
+    [enable support for scanning images with ImageMagick])],
   [],
-  [with_imagemagick="check"])
+  [with_imagemagick="no"])
 
 AC_ARG_WITH([graphicsmagick],
   [AS_HELP_STRING([--with-graphicsmagick],
@@ -399,10 +395,10 @@ AM_CONDITIONAL([HAVE_NPAPI], [test "x$with_npapi" = "xyes"])
 
 dnl GTK
 AC_ARG_WITH([gtk],
-  [AS_HELP_STRING([--without-gtk],
-    [disable support for GTK+ widget])],
+  [AS_HELP_STRING([--with-gtk],
+    [enable support for GTK+ widget])],
   [],
-  [with_gtk="yes"])
+  [with_gtk="no"])
 
 AC_ARG_VAR([GLIB_GENMARSHAL], [full path to glib-genmarshal])
 
@@ -418,10 +414,10 @@ AM_CONDITIONAL([HAVE_GTK], [test "x$with_gtk" = "xyes"])
 
 dnl PyGTK
 AC_ARG_WITH([python],
-  [AS_HELP_STRING([--without-python],
-    [disable support for Python bindings])],
+  [AS_HELP_STRING([--with-python],
+    [enable support for Python bindings])],
   [],
-  [with_python="yes"])
+  [with_python="no"])
 
 AC_ARG_VAR([PYTHON_CONFIG], [full path to python-config program])
 AC_ARG_VAR([PYTHON_CFLAGS], [compiler flags for building python extensions])
@@ -466,10 +462,10 @@ AM_CONDITIONAL([HAVE_PYTHON], [test "x$with_python" = "xyes"])
 
 dnl Qt
 AC_ARG_WITH([qt],
-  [AS_HELP_STRING([--without-qt],
-    [disable support for Qt4 widget])],
+  [AS_HELP_STRING([--with-qt],
+    [enable support for Qt4 widget])],
   [],
-  [with_qt="yes"])
+  [with_qt="no"])
 
 AC_ARG_VAR([MOC], [full path to Qt moc program])
 
@@ -535,29 +531,10 @@ AC_CHECK_FUNCS([memset atexit setenv])
 
 dnl output generation
 
-dnl avoid doc rebuilds unless revision info changes
-AC_CONFIG_COMMANDS([doc/version.xml],
-  [AS_IF([test -f doc/version.xml && \
-          ! echo $VERSION | diff doc/version.xml - >/dev/null 2>&1 || \
-          ! echo $VERSION | diff $srcdir/doc/version.xml - >/dev/null 2>&1 ],
-    [echo "writing new doc/version.xml" ; echo $VERSION > doc/version.xml ])],
-  [VERSION="$VERSION"]
-)
-AC_CONFIG_COMMANDS([doc/reldate.xml],
-  [AS_IF([test -f doc/reldate.xml && \
-          ! echo $RELDATE | diff doc/reldate.xml - >/dev/null 2>&1 || \
-          ! echo $RELDATE | diff $srcdir/doc/reldate.xml - >/dev/null 2>&1 ],
-    [echo "writing new doc/reldate.xml" ; echo $RELDATE > doc/reldate.xml ])],
-  [RELDATE="$RELDATE"]
-)
 
 AC_CONFIG_FILES([
 Makefile
-java/Makefile
 zbar.pc
-zbar-gtk.pc
-zbar-qt.pc
-doc/doxygen.conf
 ])
 AC_OUTPUT
 
