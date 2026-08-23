@@ -67,3 +67,6 @@ contents.xcworkspacedata
 __pycache__/
 *.pyc
 python/MANIFEST
+.pr-review-agent/
+PR-*-code-review-report*.md
+.pr-worktrees/

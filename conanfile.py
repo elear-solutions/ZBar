@@ -53,7 +53,6 @@ class ZbarConan(ConanFile):
         "configure.ac",
         "Makefile.am.scanner",
         "zbar.pc.in",
-        "config",
         "include",
         "zbar",
     )
@@ -62,9 +61,10 @@ class ZbarConan(ConanFile):
         self.copy("configure.ac")
         self.copy("Makefile.am.scanner")
         self.copy("zbar.pc.in")
-        self.copy("*", src="config", dst="config")
         self.copy("*", src="include", dst="include")
         self.copy("*", src="zbar", dst="zbar")
+        # config/ holds Linux-only symlinks; autoreconf generates what we need at build time.
+        self.copy("config.rpath", src="config", dst="config", keep_path=False)
 
     def _write_scanner_makefile(self, dest_dir):
         path = os.path.join(dest_dir, "Makefile.am.scanner")
@@ -88,12 +88,17 @@ class ZbarConan(ConanFile):
             shutil.copy2(scanner_src, self.build_folder)
         else:
             self._write_scanner_makefile(self.build_folder)
-        for subdir in ("config", "include", "zbar"):
+        for subdir in ("include", "zbar"):
             src = os.path.join(self.recipe_folder, subdir)
             dst = os.path.join(self.build_folder, subdir)
             if os.path.isdir(dst):
                 shutil.rmtree(dst)
             shutil.copytree(src, dst)
+        config_rpath = os.path.join(self.recipe_folder, "config", "config.rpath")
+        if os.path.isfile(config_rpath):
+            config_dst = os.path.join(self.build_folder, "config")
+            os.makedirs(config_dst, exist_ok=True)
+            shutil.copy2(config_rpath, os.path.join(config_dst, "config.rpath"))
 
     def config_options(self):
         if self.settings.os == "Windows":
