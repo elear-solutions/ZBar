@@ -30,8 +30,8 @@ _SCANNER_CONFIGURE_ARGS = [
     "--without-xshm",
     "--without-xv",
     "--enable-codes=qrcode",
-    "--disable-shared",
-    "--enable-static",
+    "--enable-shared",
+    "--disable-static",
 ]
 
 
@@ -42,7 +42,7 @@ class ZbarConan(ConanFile):
     author = "Elear Solutions Tech Private Limited"
     url = "https://github.com/elear-solutions/zbar"
     homepage = "https://github.com/mchehab/zbar"
-    description = "ZBar libzbar scanner core static only (QR decode, no X/video/UI)"
+    description = "ZBar libzbar scanner core shared only (QR decode, no X/video/UI)"
     topics = ("barcode", "qrcode", "scanner")
     settings = "os", "compiler", "build_type", "arch"
     options = {"fPIC": [True, False]}
@@ -53,6 +53,7 @@ class ZbarConan(ConanFile):
         "configure.ac",
         "Makefile.am.scanner",
         "zbar.pc.in",
+        "COPYING",
         "config",
         "include",
         "zbar",
@@ -62,6 +63,7 @@ class ZbarConan(ConanFile):
         self.copy("configure.ac")
         self.copy("Makefile.am.scanner")
         self.copy("zbar.pc.in")
+        self.copy("COPYING")
         self.copy("*", src="config", dst="config")
         self.copy("*", src="include", dst="include")
         self.copy("*", src="zbar", dst="zbar")
@@ -81,7 +83,7 @@ class ZbarConan(ConanFile):
             "'conan install . jenkins/local -if=build' after recipe changes)"
             % self.recipe_folder
         )
-        for name in ("configure.ac", "zbar.pc.in"):
+        for name in ("configure.ac", "zbar.pc.in", "COPYING"):
             shutil.copy2(os.path.join(self.recipe_folder, name), self.build_folder)
         scanner_src = os.path.join(self.recipe_folder, "Makefile.am.scanner")
         if os.path.isfile(scanner_src):
@@ -124,13 +126,19 @@ class ZbarConan(ConanFile):
             "AM_PROG_CC_C_O\nAM_PROG_AR\n",
             strict=False,
         )
-        # Avoid gettext/autopoint (AM_ICONV); glibc has iconv in libc, libiconv optional.
+        # Avoid gettext/autopoint (AM_ICONV); libc or GNU libiconv provides iconv.
         tools.replace_in_file(
             path,
             "AM_ICONV()",
             """AC_CHECK_HEADERS([iconv.h], [], [AC_MSG_FAILURE([iconv.h required])])
-AC_CHECK_LIB([iconv], [iconv_open], [LTLIBICONV=-liconv], [LTLIBICONV=])
+AC_CHECK_LIB([iconv], [libiconv_open], [LTLIBICONV=-liconv], [LTLIBICONV=])
 AC_SUBST([LTLIBICONV])""",
+            strict=False,
+        )
+        tools.replace_in_file(
+            path,
+            "AC_CHECK_LIB([iconv], [iconv_open], [LTLIBICONV=-liconv], [LTLIBICONV=])",
+            "AC_CHECK_LIB([iconv], [libiconv_open], [LTLIBICONV=-liconv], [LTLIBICONV=])",
             strict=False,
         )
         tools.replace_in_file(
@@ -149,7 +157,7 @@ zbar.pc
 ])""",
             strict=False,
         )
-        # Scanner-only: no X11 window/processor (avoids -lX11 when embedding libzbar.a).
+        # Scanner-only: no X11 window/processor (no -lX11 in libzbar.so).
         tools.replace_in_file(
             path,
             """AS_IF([test "x$win32" != "xno"],
@@ -200,23 +208,29 @@ zbar.pc
             lib_src = "lib"
 
         self.copy("*.h", dst="include", src=include_src)
-        self.copy("libzbar.a", dst="lib", src=lib_src, keep_path=False)
+        if self.settings.os == "Macos":
+            self.copy("libzbar*.dylib", dst="lib", src=lib_src)
+        else:
+            self.copy("libzbar.so*", dst="lib", src=lib_src)
+        self.copy("COPYING", dst="licenses")
 
         pkg_lib = os.path.join(self.package_folder, "lib")
-        static_lib = os.path.join(pkg_lib, "libzbar.a")
-        if not os.path.isfile(static_lib):
+        if not os.path.isdir(pkg_lib):
+            raise ConanException("zbar package is missing lib/ under %s" % self.package_folder)
+        names = os.listdir(pkg_lib)
+        has_shared = any(
+            name.startswith("libzbar.so") or name.endswith(".dylib") for name in names
+        )
+        if not has_shared:
             raise ConanException(
-                "zbar package is missing libzbar.a under %s (static build failed)" % pkg_lib
+                "zbar package is missing libzbar.so* or libzbar.dylib under %s" % pkg_lib
+            )
+        if os.path.isfile(os.path.join(pkg_lib, "libzbar.a")):
+            raise ConanException(
+                "zbar package must be shared-only; found libzbar.a under %s" % pkg_lib
             )
 
-        if os.path.isdir(pkg_lib) and any(
-            name.startswith("libzbar.so") for name in os.listdir(pkg_lib)
-        ):
-            raise ConanException(
-                "zbar package must be static-only; found libzbar.so* under %s" % pkg_lib
-            )
-
-        self.output.info("Packaged libzbar.a (static only)")
+        self.output.info("Packaged libzbar shared library (LGPL, no static archive)")
 
     def package_info(self):
         self.cpp_info.libdirs = ["lib"]
