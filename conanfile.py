@@ -193,9 +193,8 @@ zbar.pc
         if self.options.get_safe("fPIC", True):
             autotools.fpic = True
         if self.settings.os == "Macos":
-            # libzbar.so must link iconv explicitly (QR text uses iconv_open).
-            autotools.flags.append("-liconv")
-            autotools.ldflags.append("-liconv")
+            # libzbar.dylib must link iconv explicitly (QR text uses iconv_open).
+            autotools.libs.append("iconv")
         self.run("rm -rf autom4te.cache && autoreconf -fsi")
 
         autotools.configure(args=list(_SCANNER_CONFIGURE_ARGS), use_default_install_dirs=True)
